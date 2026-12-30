@@ -15,7 +15,7 @@ async function loadProfile() {
   if (!authState.user) return
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, username, full_name, avatar_url, location, bio')
+    .select('id, username, full_name, avatar_url, location, bio, preferred_sports')
     .eq('id', authState.user.id)
     .maybeSingle()
   if (error) console.error('Chargement du profil impossible :', error.message)
@@ -62,4 +62,12 @@ export async function signOut() {
 export function displayName(author: { username: string; full_name: string } | null | undefined): string {
   if (!author) return 'SportPartage'
   return author.full_name || author.username
+}
+
+/** Enregistre les sports favoris du profil (ils servent de filtre par défaut dans « Lieux »). */
+export async function saveFavoriteSports(sports: string[]) {
+  if (!authState.user) return
+  const { error } = await supabase.from('profiles').update({ preferred_sports: sports }).eq('id', authState.user.id)
+  if (error) throw error
+  if (authState.profile) authState.profile.preferred_sports = [...sports]
 }

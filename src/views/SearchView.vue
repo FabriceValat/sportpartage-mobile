@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import L from 'leaflet'
 import { supabase } from '../lib/supabase'
 import { useGeolocation } from '../composables/useGeolocation'
+import { authState } from '../store/auth'
 import { haversineKm } from '../utils/format'
 import { sportTheme } from '../utils/sports'
 import { QUICK_SPORTS, SPORT_TYPES } from '../types'
@@ -12,11 +13,18 @@ import VenueCard from '../components/VenueCard.vue'
 
 const route = useRoute()
 const router = useRouter()
-const { position, locate, locating } = useGeolocation()
+const { position, locate, locateIfGranted, locating } = useGeolocation()
 
 const query = ref(String(route.query.q ?? ''))
 const sport = ref(String(route.query.sport ?? ''))
 const near = ref(route.query.near === '1')
+// « Mes sports » : sports favoris du profil, appliqués par défaut tant qu'aucun sport n'est choisi.
+const useMine = ref(true)
+const mySports = computed(() => (authState.profile?.preferred_sports ?? []).filter(s => SPORT_TYPES.includes(s)))
+const activeSports = computed<string[] | null>(() => {
+  if (sport.value) return [sport.value]
+  return useMine.value && mySports.value.length ? mySports.value : null
+})
 const view = ref<'list' | 'map'>('list')
 const venues = ref<Venue[]>([])
 const loading = ref(true)
@@ -32,22 +40,27 @@ async function load() {
   loading.value = true
   failed.value = false
   try {
-    let q = supabase.from('venues').select('*')
-    if (sport.value) q = q.eq('sport_type', sport.value)
+    const sports = activeSports.value
     const term = query.value.trim().replace(/[%,()]/g, ' ')
-    if (term) q = q.or(`name.ilike.%${term}%,city.ilike.%${term}%,department.ilike.%${term}%`)
-    if (near.value && position.value) {
-      const dLat = 0.6
-      const dLon = 0.9
-      q = q
-        .gte('latitude', position.value.lat - dLat)
-        .lte('latitude', position.value.lat + dLat)
-        .gte('longitude', position.value.lon - dLon)
-        .lte('longitude', position.value.lon + dLon)
+    if (near.value && position.value && !term) {
+      // Proximité : tri par distance côté serveur (fonction SQL venues_nearby).
+      const { data, error } = await supabase.rpc('venues_nearby', {
+        p_lat: position.value.lat,
+        p_lon: position.value.lon,
+        p_sports: sports,
+        p_country: null,
+        p_limit: 300,
+      })
+      if (error) throw error
+      venues.value = (data ?? []) as Venue[]
+    } else {
+      let q = supabase.from('venues').select('*')
+      if (sports) q = q.in('sport_type', sports)
+      if (term) q = q.or(`name.ilike.%${term}%,city.ilike.%${term}%,department.ilike.%${term}%`)
+      const { data, error } = await q.order('funmeter_score', { ascending: false }).limit(near.value ? 500 : 60)
+      if (error) throw error
+      venues.value = (data ?? []) as Venue[]
     }
-    const { data, error } = await q.order('funmeter_score', { ascending: false }).limit(near.value ? 300 : 60)
-    if (error) throw error
-    venues.value = (data ?? []) as Venue[]
   } catch {
     failed.value = true
     venues.value = []
@@ -65,9 +78,9 @@ const shown = computed(() => {
   if (!near.value || !position.value) return venues.value
   return venues.value
     .map(v => ({ v, d: distanceOf(v) }))
-    .filter(x => x.d != null && x.d <= 80)
+    .filter(x => x.d != null)
     .sort((a, b) => (a.d as number) - (b.d as number))
-    .slice(0, 60)
+    .slice(0, 100)
     .map(x => x.v)
 })
 
@@ -115,7 +128,7 @@ function drawMap() {
   setTimeout(() => map?.invalidateSize(), 50)
 }
 
-watch([sport, near], load)
+watch([sport, near, useMine, () => mySports.value.join('|')], load)
 let t: ReturnType<typeof setTimeout> | undefined
 watch(query, () => {
   clearTimeout(t)
@@ -133,6 +146,10 @@ onMounted(async () => {
   if (near.value && !position.value) {
     const p = await locate()
     if (!p) near.value = false
+  } else if (!near.value && !route.query.q && !route.query.sport) {
+    // Affichage par défaut : autour de moi si la localisation est déjà autorisée.
+    const p = await locateIfGranted()
+    if (p) near.value = true
   }
   await load()
 })
@@ -155,7 +172,10 @@ onBeforeUnmount(() => map?.remove())
       <button class="chip" :class="{ active: near }" :disabled="locating" @click="toggleNear">
         <i class="bi bi-crosshair2"></i>{{ locating ? 'Localisation…' : 'Autour de moi' }}
       </button>
-      <button class="chip" :class="{ active: !sport }" @click="sport = ''">Tous</button>
+      <button v-if="mySports.length" class="chip" :class="{ active: !sport && useMine }" @click="((sport = ''), (useMine = true))">
+        <i class="bi bi-heart-fill"></i>Mes sports
+      </button>
+      <button class="chip" :class="{ active: !sport && !(useMine && mySports.length) }" @click="((sport = ''), (useMine = false))">Tous</button>
       <button v-for="s in allSports" :key="s" class="chip" :class="{ active: sport === s }" @click="sport = sport === s ? '' : s">{{ s }}</button>
     </div>
 
