@@ -35,6 +35,7 @@ const THEMES: Record<string, SportTheme> = {
   'Sports de raquettes': { ...BALL, icon: 'trophy' },
   Combat: COMBAT,
   Judo: COMBAT,
+  'Arts martiaux': COMBAT,
   'Karaté': COMBAT,
   'Ski alpin': SNOW,
   'Ski de fond': SNOW,

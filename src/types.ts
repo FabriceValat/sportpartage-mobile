@@ -62,6 +62,7 @@ export interface PostComment {
 
 export const SPORT_TYPES = [
   'Accrobranches',
+  'Arts martiaux',
   'Bowling',
   'Combat',
   'Cyclisme',
