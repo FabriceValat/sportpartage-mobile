@@ -5,6 +5,7 @@ export interface Profile {
   avatar_url: string
   location: string
   bio: string
+  preferred_sports?: string[]
 }
 
 export interface Venue {
@@ -21,6 +22,7 @@ export interface Venue {
   funmeter_score: number
   rating_count: number
   image_url: string
+  distance_km?: number
 }
 
 export interface PostAuthor {
@@ -60,6 +62,7 @@ export interface PostComment {
 
 export const SPORT_TYPES = [
   'Accrobranches',
+  'Bowling',
   'Combat',
   'Cyclisme',
   'Danse',
@@ -75,12 +78,17 @@ export const SPORT_TYPES = [
   'Karting',
   'KiteSurf',
   'Natation',
+  'Padel',
+  'Paintball',
   'Parapente',
+  'Piscine',
   'Plongée',
   'Rugby',
   'Running',
+  'Ski',
   'Ski alpin',
   'Ski de fond',
+  'Ski nautique',
   'Sports aquatiques',
   'Surf',
   'Tennis',

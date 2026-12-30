@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { authState, displayName, signOut } from '../store/auth'
+import { authState, displayName, saveFavoriteSports, signOut } from '../store/auth'
 import { openAuth, showToast, ui } from '../store/ui'
 import { fetchLikedIds, fetchPosts } from '../composables/usePosts'
+import { SPORT_TYPES } from '../types'
 import type { Post } from '../types'
 import Avatar from '../components/Avatar.vue'
 import PostCard from '../components/PostCard.vue'
@@ -24,6 +25,32 @@ async function load() {
     posts.value = []
   } finally {
     loading.value = false
+  }
+}
+
+const editingSports = ref(false)
+const draftSports = ref<string[]>([])
+const savingSports = ref(false)
+
+function startEditSports() {
+  draftSports.value = [...(authState.profile?.preferred_sports ?? [])]
+  editingSports.value = true
+}
+
+function toggleDraft(s: string) {
+  draftSports.value = draftSports.value.includes(s) ? draftSports.value.filter(x => x !== s) : [...draftSports.value, s]
+}
+
+async function saveSports() {
+  savingSports.value = true
+  try {
+    await saveFavoriteSports(draftSports.value)
+    editingSports.value = false
+    showToast('Sports favoris enregistrés')
+  } catch {
+    showToast('Enregistrement impossible, réessaie.')
+  } finally {
+    savingSports.value = false
   }
 }
 
@@ -55,6 +82,26 @@ watch(() => [authState.user?.id, ui.postsVersion], load, { immediate: true })
         <p v-if="authState.profile?.bio" style="margin: 8px 0">{{ authState.profile.bio }}</p>
         <button class="btn btn-ghost" style="margin-top: 8px" @click="logout"><i class="bi bi-box-arrow-right"></i> Se déconnecter</button>
       </section>
+
+      <div class="section-title"><h2>Mes sports</h2></div>
+      <div style="padding: 0 16px 12px">
+        <template v-if="!editingSports">
+          <p v-if="!authState.profile?.preferred_sports?.length" style="color: var(--muted); margin: 0 0 10px">
+            Choisis 3 sports ou plus : ils s’affichent en premier dans « Lieux ».
+          </p>
+          <div v-else style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px">
+            <span v-for="s in authState.profile.preferred_sports" :key="s" class="chip active">{{ s }}</span>
+          </div>
+          <button class="btn btn-ghost" @click="startEditSports"><i class="bi bi-sliders"></i> Choisir mes sports</button>
+        </template>
+        <template v-else>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px">
+            <button v-for="s in SPORT_TYPES" :key="s" class="chip" :class="{ active: draftSports.includes(s) }" @click="toggleDraft(s)">{{ s }}</button>
+          </div>
+          <button class="btn btn-lime" :disabled="savingSports" @click="saveSports">Enregistrer</button>
+          <button class="btn btn-ghost" style="margin-left: 8px" @click="editingSports = false">Annuler</button>
+        </template>
+      </div>
 
       <div class="section-title"><h2>Mes publications</h2></div>
       <div v-if="loading" class="loader-more">Chargement…</div>

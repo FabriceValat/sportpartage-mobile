@@ -41,5 +41,22 @@ export function useGeolocation() {
     }
   }
 
-  return { position, locating, error, locate }
+  /** Se localise sans demander la permission : seulement si elle est déjà accordée. */
+  async function locateIfGranted(): Promise<Position | null> {
+    if (position.value) return position.value
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const perm = await Geolocation.checkPermissions()
+        if (perm.location !== 'granted') return null
+      } else {
+        const status = await navigator.permissions?.query({ name: 'geolocation' as PermissionName })
+        if (status?.state !== 'granted') return null
+      }
+    } catch {
+      return null
+    }
+    return locate()
+  }
+
+  return { position, locating, error, locate, locateIfGranted }
 }
